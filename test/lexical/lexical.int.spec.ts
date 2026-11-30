@@ -2222,6 +2222,17 @@ test.describe('Lexical node union naming', () => {
                 features: [UploadFeature({ disabledCollections: ['media'] })],
               }),
             },
+            {
+              name: 'captionedUploads',
+              type: 'richText',
+              editor: lexicalEditor({
+                features: [
+                  UploadFeature({
+                    collections: { media: { fields: [{ name: 'caption', type: 'text' }] } },
+                  }),
+                ],
+              }),
+            },
           ],
         },
         { slug: 'pages', fields: [] },
@@ -2231,7 +2242,7 @@ test.describe('Lexical node union naming', () => {
     })
 
     const outputUnionNames = Object.keys(definitions).filter((name) => !name.endsWith('_Input'))
-    expect(outputUnionNames).toHaveLength(4)
+    expect(outputUnionNames).toHaveLength(5)
   })
 })
 
