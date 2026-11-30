@@ -21,6 +21,7 @@ import {
   lexicalEditor,
   type LexicalRichTextAdapter,
   LinkFeature,
+  RelationshipFeature,
   type SerializedBlockNode,
   type SerializedLinkNode,
   type SerializedListItemNode,
@@ -2141,6 +2142,96 @@ test.describe('Lexical inline block node type generation', () => {
     expect(generatedTypes).toContain('SerializedBlockNode<MyBlock>')
     // ...but the union must not include an inline-block node
     expect(generatedTypes).not.toMatch(/SerializedInlineBlockNode<\s*\{\s*blockType:/)
+  })
+})
+
+test.describe('Lexical node union naming', () => {
+  const getNodeUnionDefinitions = ({
+    collections,
+  }: {
+    collections: Record<string, unknown>[]
+  }): Record<string, unknown> => {
+    // Only `collections` matters for schema generation, so skip the rest of the config.
+    const config = { collections } as unknown as Config
+    const { jsonSchema } = configToJSONSchema(sanitizeConfig(config), 'text')
+
+    return Object.fromEntries(
+      Object.entries(jsonSchema.$defs!).filter(([name]) => name.startsWith('LexicalNodes_')),
+    )
+  }
+
+  test('keeps the node union name when collections are added', () => {
+    // Sanitizing a config resolves its editors in place, so each config needs its own collections.
+    const articles = () => ({
+      slug: 'articles',
+      fields: [
+        {
+          name: 'content',
+          type: 'richText',
+          editor: lexicalEditor({ features: [RelationshipFeature(), UploadFeature()] }),
+        },
+      ],
+    })
+    const media = () => ({ slug: 'media', fields: [], upload: true })
+
+    const before = getNodeUnionDefinitions({ collections: [articles(), media()] })
+    const after = getNodeUnionDefinitions({
+      collections: [
+        articles(),
+        media(),
+        { slug: 'pages', fields: [] },
+        { slug: 'documents', fields: [], upload: true },
+      ],
+    })
+
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort())
+
+    // The union still lists the new collections, only its name stays the same.
+    const afterSchemas = JSON.stringify(after)
+    expect(afterSchemas).toContain("'pages'")
+    expect(afterSchemas).toContain("'documents'")
+  })
+
+  test('gives editors that reference different collections distinct node unions', () => {
+    const definitions = getNodeUnionDefinitions({
+      collections: [
+        {
+          slug: 'articles',
+          fields: [
+            {
+              name: 'allRelationships',
+              type: 'richText',
+              editor: lexicalEditor({ features: [RelationshipFeature()] }),
+            },
+            {
+              name: 'pageRelationships',
+              type: 'richText',
+              editor: lexicalEditor({
+                features: [RelationshipFeature({ enabledCollections: ['pages'] })],
+              }),
+            },
+            {
+              name: 'allUploads',
+              type: 'richText',
+              editor: lexicalEditor({ features: [UploadFeature()] }),
+            },
+            {
+              name: 'otherUploads',
+              type: 'richText',
+              editor: lexicalEditor({
+                features: [UploadFeature({ disabledCollections: ['media'] })],
+              }),
+            },
+          ],
+        },
+        { slug: 'pages', fields: [] },
+        { slug: 'media', fields: [], upload: true },
+        { slug: 'documents', fields: [], upload: true },
+      ],
+    })
+
+    const outputUnionNames = Object.keys(definitions).filter((name) => !name.endsWith('_Input'))
+    expect(outputUnionNames).toHaveLength(4)
   })
 })
 
